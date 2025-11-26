@@ -62,8 +62,8 @@ export function useNotes() {
     } catch (e: any) {
       error.value = e?.message || "Failed to create note";
       setToast(error.value);
-      // rollback optimistic add
-      notes.items = notes.items.filter((n) => !n.id.startsWith("temp-"));
+      // rollback optimistic add (avoid string method inference issues)
+      notes.items = notes.items.filter((n) => !(typeof n.id === "string" && n.id.startsWith("temp-")));
     } finally {
       saving.value = false;
     }
@@ -103,28 +103,35 @@ export function useNotes() {
     }
   });
 
-  const selected = (): NoteDTO | null => {
+  // PUBLIC_INTERFACE
+  // PUBLIC_INTERFACE
+  // Selected note derived helper. Not stored in state; safe for serialization.
+  const selected = $((): NoteDTO | null => {
     const selId = selectedId.value;
     if (!selId) return null;
-    return notes.items.find((n) => n.id === selId) || null;
-  };
+    // ensure selId is treated as string for TS
+    const id = selId as string;
+    return notes.items.find((n) => n.id === id) || null;
+  });
 
   const updateSelected = $(async (data: { title: string; content: string }) => {
     const id = selectedId.value;
     if (!id) throw new Error("No note selected");
-    await update(id, data);
+    // guard ensures id is string
+    await update(id as string, data);
   });
 
   const removeSelected = $(async () => {
     const id = selectedId.value;
     if (!id) throw new Error("No note selected");
-    await remove(id);
+    // guard ensures id is string
+    await remove(id as string);
   });
 
   return {
     notes,
     selectedId,
-    selected,
+    // do not expose selected function to avoid serialization/type issues; derive at call sites
     loading,
     saving,
     error,

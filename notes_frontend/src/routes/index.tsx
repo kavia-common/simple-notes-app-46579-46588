@@ -15,7 +15,7 @@ export default component$(() => {
   const {
     notes,
     selectedId,
-    selected,
+    // remove direct usage of a function stored in state; we'll derive selected note inline
     loading,
     saving,
     toast,
@@ -26,11 +26,11 @@ export default component$(() => {
     remove,
   } = useNotes();
 
-  // editor state
+  // editor state (signals hold only serializable data)
   const editorOpen = useSignal(false);
   const editingNote = useSignal<Note | null>(null);
 
-  // initial load
+  // initial load - keep QRL without capturing non-serializable values
   useVisibleTask$(async () => {
     await load();
   });
@@ -46,13 +46,16 @@ export default component$(() => {
   });
   useOnWindow("keydown", newShortcut$);
 
+  // actions as QRLs
   const openNew$ = $(() => {
     editingNote.value = null;
     editorOpen.value = true;
   });
 
   const openEdit$ = $(() => {
-    const sel = selected();
+    // derive selected note at call time without storing a function in state
+    const id = selectedId.value;
+    const sel = id ? (notes.items.find((n) => n.id === id) as Note | undefined) ?? null : null;
     editingNote.value = sel;
     editorOpen.value = true;
   });
@@ -83,10 +86,11 @@ export default component$(() => {
     select(id);
   });
 
-  // compute selected note outside JSX to avoid any $ lexical-scope confusion
-  const getSelectedNote = () => selected();
-
-  const selectedNote = getSelectedNote();
+  // Option A (recommended): compute selected note right before JSX render
+  const selectedNote: Note | null = (() => {
+    const id = selectedId.value;
+    return id ? ((notes.items.find((n) => n.id === id) as Note | undefined) ?? null) : null;
+  })();
 
   return (
     <div class="app-shell">
