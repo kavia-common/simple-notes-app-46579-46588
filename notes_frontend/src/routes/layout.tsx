@@ -1,6 +1,7 @@
-import { component$, Slot, useStyles$ } from "@builder.io/qwik";
+import { component$, Slot, useStyles$, useStylesScoped$ } from "@builder.io/qwik";
 import type { RequestHandler } from "@builder.io/qwik-city";
 import styles from "./styles.css?inline";
+import theme from "../theme.css?inline";
 
 export const onGet: RequestHandler = async ({ cacheControl }) => {
   cacheControl({
@@ -12,6 +13,10 @@ export const onGet: RequestHandler = async ({ cacheControl }) => {
 // PUBLIC_INTERFACE
 export default component$(() => {
   useStyles$(styles);
+  useStyles$(theme);
+  useStylesScoped$(`
+    main { min-height: 100vh; }
+  `);
   return (
     <main>
       <Slot />

@@ -1,21 +1,146 @@
-import { component$ } from "@builder.io/qwik";
+import { component$, useOnWindow, useVisibleTask$, $, useSignal } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
+import AppHeader from "../components/AppHeader";
+import Sidebar from "../components/Sidebar";
+import NotesList, { type Note } from "../components/NotesList";
+import NoteView from "../components/NoteView";
+import NoteEditor from "../components/NoteEditor";
+import { useNotes } from "../hooks/useNotes";
 
-// PUBLIC_INTERFACE
+/**
+ * PUBLIC_INTERFACE
+ * Main Notes App Route: Lists, views, creates, edits, deletes notes with Ocean theme UI.
+ */
 export default component$(() => {
+  const {
+    notes,
+    selectedId,
+    selected,
+    loading,
+    saving,
+    toast,
+    load,
+    select,
+    create,
+    update,
+    remove,
+  } = useNotes();
+
+  // editor state
+  const editorOpen = useSignal(false);
+  const editingNote = useSignal<Note | null>(null);
+
+  // initial load
+  useVisibleTask$(async () => {
+    await load();
+  });
+
+  // keyboard shortcut: Ctrl+N -> new note
+  const newShortcut$ = $((e: Event) => {
+    const ke = e as KeyboardEvent;
+    if (ke.key.toLowerCase() === "n" && ke.ctrlKey) {
+      ke.preventDefault();
+      editingNote.value = null;
+      editorOpen.value = true;
+    }
+  });
+  useOnWindow("keydown", newShortcut$);
+
+  const openNew$ = $(() => {
+    editingNote.value = null;
+    editorOpen.value = true;
+  });
+
+  const openEdit$ = $(() => {
+    const sel = selected();
+    editingNote.value = sel;
+    editorOpen.value = true;
+  });
+
+  const closeEditor$ = $(() => {
+    editorOpen.value = false;
+  });
+
+  const handleSave$ = $(async (data: { id?: string; title: string; content: string }) => {
+    if (data.id) {
+      await update(data.id, { title: data.title, content: data.content });
+    } else {
+      await create({ title: data.title, content: data.content });
+    }
+    editorOpen.value = false;
+  });
+
+  const handleDelete$ = $(async (id: string) => {
+    if (typeof window !== "undefined") {
+      const ok = window.confirm("Delete this note? This cannot be undone.");
+      if (!ok) return;
+    }
+    await remove(id);
+    editorOpen.value = false;
+  });
+
+  const onSelectNote$ = $((id: string) => {
+    select(id);
+  });
+
+  // compute selected note outside JSX to avoid any $ lexical-scope confusion
+  const getSelectedNote = () => selected();
+
+  const selectedNote = getSelectedNote();
+
   return (
-    <div class="page-container">
-      <h1 class="main-title">notes_frontend is being generated</h1>
+    <div class="app-shell">
+      <div class="main">
+        <AppHeader>
+          <button class="btn btn-secondary" onClick$={openEdit$} disabled={!selectedId.value}>
+            Edit
+          </button>
+          <button class="btn btn-primary" onClick$={openNew$}>
+            New Note
+          </button>
+        </AppHeader>
+        <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", height: "calc(100vh - 64px)" }}>
+          <Sidebar onNew$={openNew$}>
+            {loading.value ? (
+              <div class="empty-state" style={{ height: "200px" }}>Loading…</div>
+            ) : notes.items.length === 0 ? (
+              <div class="empty-state card" style={{ padding: "1rem" }}>
+                You have no notes yet.
+              </div>
+            ) : (
+              <NotesList
+                notes={notes.items as unknown as Note[]}
+                selectedId={selectedId.value}
+                onSelect$={onSelectNote$}
+              />
+            )}
+          </Sidebar>
+          <main class="content">
+            <NoteView note={selectedNote} />
+          </main>
+        </div>
+      </div>
+
+      <NoteEditor
+        open={editorOpen.value}
+        note={editingNote.value}
+        saving={saving.value}
+        onClose$={closeEditor$}
+        onSave$={handleSave$}
+        onDelete$={handleDelete$}
+      />
+
+      {toast.value && <div class="toast">{toast.value}</div>}
     </div>
   );
 });
 
 export const head: DocumentHead = {
-  title: "notes_frontend",
+  title: "Simple Notes",
   meta: [
     {
       name: "description",
-      content: "Ultralight Qwik template",
+      content: "A simple notes app built with Qwik.",
     },
   ],
 };
